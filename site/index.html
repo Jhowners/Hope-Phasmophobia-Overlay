@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hope Phasmophobia Overlay (HPO) — The Cognitive HUD for Investigation</title>
+  <meta name="description" content="External C# WPF Phasmophobia investigation overlay with 30-ghost deduction logic, Blood Moon (+15%) BPM speed pacer, Smudge/Crucifix timers, Discord RPC, and 10 languages." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #05060a;
+      --bg-panel: #0b0d14;
+      --bg-card: #10131e;
+      --border: #252b3d;
+      --blood: #dc2626;
+      --blood-bright: #ff4d5a;
+      --emf: #22d3ee;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(ellipse 75% 45% at 50% -8%, rgba(220, 38, 38, 0.16), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 15% 25%, rgba(34, 211, 238, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* Subtle CRT scanlines */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, transparent 1px, transparent 3px);
+      z-index: 100;
+    }
+
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(5, 6, 10, 0.88);
+      border-bottom: 1px solid rgba(220, 38, 38, 0.28);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+      font-family: 'Oswald', sans-serif;
+      letter-spacing: 1.4px;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .emf-leds { display: flex; gap: 4px; align-items: center; }
+    .led {
+      width: 8px; height: 14px; border-radius: 2px;
+      opacity: .9;
+      box-shadow: 0 0 8px currentColor;
+    }
+    .led-1 { background: #10b981; color: #10b981; }
+    .led-2 { background: #84cc16; color: #84cc16; }
+    .led-3 { background: #f59e0b; color: #f59e0b; }
+    .led-4 { background: #f97316; color: #f97316; }
+    .led-5 { background: #ef4444; color: #ef4444; animation: pulse5 1.8s infinite; }
+    @keyframes pulse5 { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+
+    .nav-links { display: flex; gap: 24px; align-items: center; }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: color .2s;
+    }
+    .nav-links a:hover { color: var(--emf); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all .2s;
+    }
+    .btn-blood {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #fff;
+      box-shadow: 0 6px 26px rgba(220, 38, 38, 0.35);
+    }
+    .btn-blood:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(239, 68, 68, 0.5); }
+    .btn-ghost {
+      background: rgba(16, 19, 30, 0.92);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-ghost:hover { border-color: var(--emf); color: var(--emf); transform: translateY(-2px); }
+
+    /* Hero */
+    .hero { padding: 68px 0 54px; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 38px;
+      align-items: center;
+    }
+    .badge-blood {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(220, 38, 38, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-family: 'Oswald', sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      font-size: clamp(2.3rem, 4.4vw, 3.45rem);
+      line-height: 1.08;
+      margin-bottom: 18px;
+    }
+    h1 span { color: var(--blood-bright); }
+    .hero-sub {
+      color: #d1d5db;
+      font-size: 1.05rem;
+      max-width: 540px;
+      margin-bottom: 26px;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    .trust-row { display: flex; flex-wrap: wrap; gap: 18px; font-size: 0.84rem; color: var(--muted); }
+    .trust-row b { color: var(--emf); }
+
+    /* Interactive Investigation HUD & BPM Pacer */
+    .hud-panel {
+      background: rgba(8, 10, 16, 0.96);
+      border: 1.5px solid rgba(220, 38, 38, 0.55);
+      border-radius: 13px;
+      box-shadow: 0 24px 65px rgba(0, 0, 0, 0.82), 0 0 36px rgba(220, 38, 38, 0.12);
+      overflow: hidden;
+    }
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #10131e;
+      border-bottom: 1px solid var(--border);
+    }
+    .hud-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--emf);
+    }
+    .mode-switch { display: flex; gap: 5px; }
+    .mode-pill {
+      background: #171c2b;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-pill.active { background: var(--blood); color: #fff; border-color: var(--blood-bright); }
+    .hud-body { padding: 14px; }
+
+    .pacer-box {
+      background: #0d1018;
+      border: 1px solid #2b3248;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .pacer-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .pacer-hdr span { font-size: 0.8rem; font-weight: 700; color: var(--emf); font-family: 'JetBrains Mono', monospace; }
+    .bm-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #fca5a5;
+      background: rgba(220, 38, 38, 0.12);
+      border: 1px solid rgba(220, 38, 38, 0.4);
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .bm-toggle.active { background: var(--blood); color: #fff; }
+    .pacer-readout {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .metric {
+      background: #07090e;
+      border: 1px solid #1e2436;
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+    .metric-label { font-size: 0.68rem; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+    .metric-val { font-size: 1.18rem; font-weight: 800; font-family: 'JetBrains Mono', monospace; color: var(--text); }
+    .tap-btn {
+      background: linear-gradient(135deg, #22d3ee, #0891b2);
+      color: #041016;
+      border: none;
+      border-radius: 7px;
+      padding: 12px 14px;
+      font-weight: 800;
+      font-size: 0.8rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tap-btn:active { transform: scale(0.96); }
+
+    .ev-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .ev-btn {
+      background: #121623;
+      border: 1px solid var(--border);
+      color: #d1d5db;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .ev-btn.on { background: rgba(34, 211, 238, 0.14); border-color: var(--emf); color: var(--emf); }
+
+    .ghost-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+    .ghost-chip {
+      background: #111521;
+      border: 1px solid #242b3f;
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 0.77rem;
+    }
+    .ghost-chip b { color: var(--text); display: block; }
+    .ghost-chip small { color: var(--muted); font-size: 0.7rem; }
+
+    /* Sections */
+    section { padding: 62px 0; }
+    .section-head { text-align: center; max-width: 720px; margin: 0 auto 40px; }
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--blood-bright);
+      font-size: 0.78rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .section-head h2 {
+      font-family: 'Oswald', sans-serif;
+      text-transform: uppercase;
+      font-size: clamp(1.7rem, 3vw, 2.35rem);
+      margin-bottom: 10px;
+    }
+    .section-head p { color: var(--muted); }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+
+    .card {
+      background: linear-gradient(180deg, rgba(16, 19, 30, 0.96), rgba(9, 11, 18, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      transition: border-color .2s, transform .2s;
+    }
+    .card:hover { border-color: var(--blood-bright); transform: translateY(-3px); }
+    .card h3 { font-size: 1.06rem; margin-bottom: 8px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+    .card p { font-size: 0.9rem; color: var(--muted); }
+
+    .hotkey-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .hotkey-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #090b12;
+      border: 1px solid #1f2436;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.85rem;
+    }
+    .kbd {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--emf);
+      background: rgba(34, 211, 238, 0.08);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      padding: 2px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+
+    .lang-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .lang-tag {
+      background: #090b12;
+      border: 1px solid #262d42;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: #e5e7eb;
+    }
+
+    footer {
+      border-top: 1px solid #1f2436;
+      padding: 36px 0 48px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    footer a { color: var(--emf); text-decoration: none; }
+
+    @media (max-width: 960px) {
+      .hero-grid, .grid-3, .grid-2, .hotkey-grid, .ghost-list { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <div class="emf-leds" aria-hidden="true">
+          <span class="led led-1"></span><span class="led led-2"></span><span class="led led-3"></span><span class="led led-4"></span><span class="led led-5"></span>
+        </div>
+        <span>HOPE PHASMOPHOBIA OVERLAY</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#hotkeys">Hotkeys</a>
+        <a href="#languages">10 Languages</a>
+        <a href="https://github.com/Jhowners/Hope-Phasmophobia-Overlay" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div>
+        <a class="btn btn-blood" href="https://github.com/Jhowners/Hope-Phasmophobia-Overlay/releases" target="_blank" rel="noopener">Download v1.4</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="badge-blood">🩸 v1.4 • BLOOD MOON MATH • DISCORD RPC • 30 GHOSTS</div>
+          <h1>Stop Fighting Your Memory. <span>Start Fighting The Ghost.</span></h1>
+          <p class="hero-sub">
+            An external C# WPF cognitive HUD that floats directly over Phasmophobia. Mark evidence with muscle-memory
+            hotkeys, tap ghost footsteps for live Blood Moon speed math, and run Smudge/Crucifix timers without ever Alt-Tabbing.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-blood" href="https://github.com/Jhowners/Hope-Phasmophobia-Overlay/releases" target="_blank" rel="noopener">⬇ Download Release (.zip)</a>
+            <a class="btn btn-ghost" href="https://github.com/Jhowners/Hope-Phasmophobia-Overlay" target="_blank" rel="noopener">★ Source Code</a>
+            <a class="btn btn-ghost" href="https://ko-fi.com/hopesan" target="_blank" rel="noopener">☕ Ko-fi</a>
+          </div>
+          <div class="trust-row">
+            <span><b>✓</b> 100% External Overlay (Zero Memory Reading)</span>
+            <span><b>✓</b> 0-Evidence &amp; Nightmare Ready</span>
+            <span><b>✓</b> GPLv3 Open Source</span>
+          </div>
+        </div>
+
+        <!-- Interactive Paranormal Investigation HUD -->
+        <div class="hud-panel">
+          <div class="hud-top">
+            <div class="hud-title" id="hudModeTitle">📖 ANALYSIS MODE — LIVE DEMO</div>
+            <div class="mode-switch">
+              <button class="mode-pill active" data-mode="analysis">Analysis</button>
+              <button class="mode-pill" data-mode="intel">Intel [HOME]</button>
+              <button class="mode-pill" data-mode="survival">Survival [PAUSE]</button>
+            </div>
+          </div>
+          <div class="hud-body">
+            <div class="pacer-box">
+              <div class="pacer-hdr">
+                <span>⚡ INTERACTIVE GHOST PACER (TAP OR CLICK)</span>
+                <button class="bm-toggle" id="bmBtn">🩸 Blood Moon (+15%): OFF</button>
+              </div>
+              <div class="pacer-readout">
+                <div class="metric">
+                  <div class="metric-label">EST. SPEED</div>
+                  <div class="metric-val" id="speedVal">1.70 m/s</div>
+                </div>
+                <div class="metric">
+                  <div class="metric-label">FOOTSTEP BPM</div>
+                  <div class="metric-val" id="bpmVal">115 BPM</div>
+                </div>
+                <button class="tap-btn" id="tapBtn">TAP [F10]</button>
+              </div>
+            </div>
+
+            <div class="ev-grid" id="evGrid">
+              <button class="ev-btn" data-ev="EMF 5">EMF 5</button>
+              <button class="ev-btn" data-ev="Spirit Box">Spirit Box</button>
+              <button class="ev-btn" data-ev="UV">UV</button>
+              <button class="ev-btn" data-ev="Ghost Orb">Ghost Orb</button>
+              <button class="ev-btn" data-ev="Writing">Writing</button>
+              <button class="ev-btn" data-ev="Freezing">Freezing</button>
+              <button class="ev-btn" data-ev="DOTS">DOTS</button>
+            </div>
+
+            <div class="ghost-list" id="ghostList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Built For Flow State</div>
+          <h2>Zero Context-Switching During Hunts</h2>
+          <p>Eliminates wiki Alt-Tabs with color-coded evidence cards, behavioral tells, and low-level global hotkeys.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3>👻 Complete 30-Ghost Logic</h3>
+            <p>Full deduction rules including Aswang, Deildegast, Kormos, Dayan, Gallu, and Obambo — plus smart Mimic Fake Orb &amp; 0-Evidence behavior filters.</p>
+          </div>
+          <div class="card">
+            <h3>🩸 Blood Moon Ghost Pacer</h3>
+            <p>Tap <code>F10</code> to the rhythm of hunting footsteps. Computes live BPM and adjusts speed thresholds automatically when Blood Moon (+15%) is active.</p>
+          </div>
+          <div class="card">
+            <h3>⏱️ Survival &amp; Cooldown Timers</h3>
+            <p>Track Smudge (3:00), Crucifix cooldown (0:25), and Hunt duration (`F1`/`F7`/`F9`) with custom sound alert support.</p>
+          </div>
+          <div class="card">
+            <h3>🎯 3 Tactical View Modes</h3>
+            <p>Full Analysis view in the van, compact Intel Mode (`Home`) while looping, or minimal Survival Timer (`Pause/Break`) during Apocalypse chases.</p>
+          </div>
+          <div class="card">
+            <h3>🎮 Discord Rich Presence</h3>
+            <p>Broadcasts live investigation telemetry to Discord ("Searching for Evidence", chase speed, or identified ghost) with 1-click privacy toggle.</p>
+          </div>
+          <div class="card">
+            <h3>🛡️ Anti-Cheat Safe</h3>
+            <p>Strictly an external WPF transparent window reading no game memory and injecting no code. Run Phasmophobia in Borderless Windowed mode.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="hotkeys">
+      <div class="container grid-2">
+        <div class="card">
+          <h3 style="color: var(--emf); font-size: 1.15rem;">⌨️ Global Muscle-Memory Hotkeys</h3>
+          <p>Works even while Phasmophobia has focus via User32 low-level hooks.</p>
+          <div class="hotkey-grid">
+            <div class="hotkey-item"><span>Hunt Cooldown</span><span class="kbd">F1</span></div>
+            <div class="hotkey-item"><span>Crucifix Timer (0:25)</span><span class="kbd">F7</span></div>
+            <div class="hotkey-item"><span>Smudge Start (3:00)</span><span class="kbd">F9</span></div>
+            <div class="hotkey-item"><span>Smudge Stop</span><span class="kbd">F8</span></div>
+            <div class="hotkey-item"><span>Tap Ghost BPM</span><span class="kbd">F10</span></div>
+            <div class="hotkey-item"><span>Reset Pacer</span><span class="kbd">F11</span></div>
+            <div class="hotkey-item"><span>Toggle Evidence 1–7</span><span class="kbd">Alt + 1..7</span></div>
+            <div class="hotkey-item"><span>Reset Evidence</span><span class="kbd">Alt + Backspace</span></div>
+            <div class="hotkey-item"><span>Intel Mode</span><span class="kbd">Home</span></div>
+            <div class="hotkey-item"><span>Survival Mode</span><span class="kbd">Pause / Break</span></div>
+          </div>
+        </div>
+
+        <div class="card" id="languages">
+          <h3 style="color: var(--blood-bright); font-size: 1.15rem;">🌍 10 Supported Languages &amp; Quick Start</h3>
+          <p style="margin-bottom: 10px;">Right-click the overlay anytime to switch language or toggle Discord RPC.</p>
+          <div class="lang-pills">
+            <span class="lang-tag">🇺🇸 English</span>
+            <span class="lang-tag">🇧🇷 Português (BR)</span>
+            <span class="lang-tag">🇯🇵 日本語</span>
+            <span class="lang-tag">🇹🇼 繁體中文</span>
+            <span class="lang-tag">🇩🇪 Deutsch</span>
+            <span class="lang-tag">🇪🇸 Español</span>
+            <span class="lang-tag">🇫🇷 Français</span>
+            <span class="lang-tag">🇳🇱 Nederlands</span>
+            <span class="lang-tag">🇷🇺 Русский</span>
+            <span class="lang-tag">🇺🇦 Українська</span>
+          </div>
+          <div style="margin-top: 18px; padding: 12px; border-radius: 8px; background: #090b12; border: 1px solid #262d42; font-size: 0.88rem; color: #d1d5db;">
+            <strong style="color: var(--emf);">Quick Start:</strong> Download the latest ZIP from <a href="https://github.com/Jhowners/Hope-Phasmophobia-Overlay/releases" target="_blank" rel="noopener" style="color: var(--emf);">Releases</a>, extract to a folder, set Phasmophobia to <strong>Borderless Windowed</strong>, and launch <code>Hophesmoverlay.exe</code>.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p><strong>Hope Phasmophobia Overlay (HPO)</strong> · GPLv3 Open Source · <a href="https://github.com/Jhowners/Hope-Phasmophobia-Overlay" target="_blank" rel="noopener">github.com/Jhowners/Hope-Phasmophobia-Overlay</a></p>
+    </div>
+  </footer>
+
+  <script>
+    const SAMPLE_GHOSTS = [
+      { name: "Revenant", ev: ["Ghost Orb", "Writing", "Freezing"], speed: "slow_or_fast", note: "1.0 m/s unseen → 3.0 m/s LoS" },
+      { name: "Deogen", ev: ["Spirit Box", "Writing", "DOTS"], speed: "slow_or_fast", note: "3.0 m/s far → 0.4 m/s near" },
+      { name: "Thaye", ev: ["Ghost Orb", "Writing", "DOTS"], speed: "fast", note: "2.75 m/s young → 1.0 m/s aged" },
+      { name: "Hantu", ev: ["UV", "Ghost Orb", "Freezing"], speed: "fast", note: "Faster in cold rooms (up to 2.7 m/s)" },
+      { name: "Demon", ev: ["UV", "Writing", "Freezing"], speed: "normal", note: "1.7 m/s • Hunts 70%+ / 20s smudge" },
+      { name: "The Mimic", ev: ["Spirit Box", "UV", "Freezing"], speed: "normal", note: "Copies ghosts • Fake Ghost Orb!" },
+      { name: "Spirit", ev: ["EMF 5", "Spirit Box", "Writing"], speed: "normal", note: "1.7 m/s • Smudge blocks hunt 180s" },
+      { name: "Moroi", ev: ["Spirit Box", "Writing", "Freezing"], speed: "fast", note: "Scales up to 2.25 m/s at low sanity" },
+      { name: "Aswang", ev: ["EMF 5", "UV", "DOTS"], speed: "normal", note: "Included in complete 30-ghost roster" },
+      { name: "Deildegast", ev: ["Ghost Orb", "Freezing", "DOTS"], speed: "normal", note: "Included in complete 30-ghost roster" },
+      { name: "Kormos", ev: ["EMF 5", "Spirit Box", "Freezing"], speed: "normal", note: "Included in complete 30-ghost roster" },
+      { name: "Gallu", ev: ["EMF 5", "Spirit Box", "UV"], speed: "fast", note: "Included in complete 30-ghost roster" }
+    ];
+
+    let selectedEv = new Set();
+    let bloodMoon = false;
+    let taps = [];
+    let estMs = 1.70;
+
+    function renderGhosts() {
+      const list = document.getElementById('ghostList');
+      const filtered = SAMPLE_GHOSTS.filter(g => {
+        for (const e of selectedEv) {
+          if (e === "Ghost Orb" && g.name === "The Mimic") continue;
+          if (!g.ev.includes(e)) return false;
+        }
+        if (taps.length >= 2) {
+          if (estMs < 1.5 && g.speed === "normal") return false;
+          if (estMs > 2.05 && g.speed === "normal") return false;
+        }
+        return true;
+      });
+      list.innerHTML = filtered.map(g => `
+        <div class="ghost-chip">
+          <b>${g.name}</b>
+          <small>${g.ev.join(" · ")} — ${g.note}</small>
+        </div>
+      `).join('') || `<div class="ghost-chip" style="grid-column:span 2;"><b>No match in preview</b><small>Reset an evidence filter or tap rate.</small></div>`;
+    }
+
+    document.querySelectorAll('.ev-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ev = btn.dataset.ev;
+        if (selectedEv.has(ev)) { selectedEv.delete(ev); btn.classList.remove('on'); }
+        else { selectedEv.add(ev); btn.classList.add('on'); }
+        renderGhosts();
+      });
+    });
+
+    document.getElementById('bmBtn').addEventListener('click', (e) => {
+      bloodMoon = !bloodMoon;
+      e.target.classList.toggle('active', bloodMoon);
+      e.target.textContent = `🩸 Blood Moon (+15%): ${bloodMoon ? 'ON' : 'OFF'}`;
+      updateSpeedUI(115);
+    });
+
+    function updateSpeedUI(bpm) {
+      const baseMs = +(bpm / 67.6).toFixed(2);
+      estMs = bloodMoon ? +(baseMs / 1.15).toFixed(2) : baseMs;
+      document.getElementById('bpmVal').textContent = `${Math.round(bpm)} BPM`;
+      document.getElementById('speedVal').textContent = `${baseMs.toFixed(2)} m/s${bloodMoon ? ` (base ${estMs.toFixed(2)})` : ''}`;
+      renderGhosts();
+    }
+
+    document.getElementById('tapBtn').addEventListener('click', () => {
+      const now = performance.now();
+      if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
+      taps.push(now);
+      if (taps.length > 6) taps.shift();
+      if (taps.length >= 2) {
+        const avgDelta = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+        const bpm = Math.max(40, Math.min(260, 60000 / avgDelta));
+        updateSpeedUI(bpm);
+      }
+    });
+
+    document.querySelectorAll('.mode-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const map = {
+          analysis: "📖 ANALYSIS MODE — FULL JOURNAL",
+          intel: "🧠 INTEL MODE [HOME] — LOOPING HUD",
+          survival: "⏱️ SURVIVAL MODE [PAUSE] — MINI TIMER"
+        };
+        document.getElementById('hudModeTitle').textContent = map[btn.dataset.mode];
+      });
+    });
+
+    renderGhosts();
+  </script>
+</body>
+</html>
